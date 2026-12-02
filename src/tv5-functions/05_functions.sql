@@ -449,4 +449,4 @@ COMMIT;
 -- FROM bang_luong
 -- WHERE luong_thuc_linh <>
 --       GREATEST(0, tong_thu_nhap - bao_hiem - thue_tncn - khau_tru_khac)
---    OR tong_thu_nhap <> luong_co_ban + tien_tang_ca + tong_phu
+--    OR tong_thu_nhap <> luong_co_ban + tien_tang_ca + tong_phu_cap;
