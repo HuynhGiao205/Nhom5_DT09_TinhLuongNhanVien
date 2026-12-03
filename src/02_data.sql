@@ -519,3 +519,196 @@ WHERE ma_nhan_vien BETWEEN 'NV001' AND 'NV030'
   );
 
 
+-- ============================================================
+-- D. XEM CHI TIET DU LIEU 8 BANG
+-- Muc dich: Xem tung ban ghi va doi chieu thong tin
+-- Luu y: Chi SELECT, khong thay doi du lieu
+-- ============================================================
+
+
+-- D1. XEM CHI TIET BANG NGACH BAC
+SELECT *
+FROM ngach_bac
+WHERE ma_ngach BETWEEN 'NG01' AND 'NG06'
+ORDER BY ma_ngach, bac;
+
+-- NOTE KET QUA MONG DOI:
+-- Hien thi 6 dong.
+-- Kiem tra ma ngach, ten ngach, bac va he so luong.
+-- He so luong mau: 1.8, 2.1, 2.5, 3.0, 3.5, 4.0.
+
+
+-- D2. XEM CHI TIET BANG THAM SO LUONG
+SELECT *
+FROM tham_so_luong
+WHERE ma_tham_so IN (
+    'LUONG_CO_SO',
+    'HE_SO_TANG_CA',
+    'SO_GIO_CHUAN',
+    'TY_LE_BH_NV',
+    'GIAM_TRU_BAN_THAN',
+    'GIAM_TRU_NGUOI_PHU_THUOC'
+)
+ORDER BY ma_tham_so;
+
+-- NOTE KET QUA MONG DOI:
+-- Hien thi 6 dong.
+-- Kiem tra ten tham so, gia tri, don vi,
+-- ngay hieu luc va mo ta.
+
+
+-- D3. XEM CHI TIET BANG PHU CAP
+SELECT *
+FROM phu_cap
+WHERE ma_phu_cap IN (
+    'PC_AN_TRUA',
+    'PC_DI_LAI',
+    'PC_DIEN_THOAI',
+    'PC_TRACH_NHIEM',
+    'PC_CHUYEN_CAN'
+)
+ORDER BY ma_phu_cap;
+
+-- NOTE KET QUA MONG DOI:
+-- Hien thi 5 dong.
+-- Kiem tra ma phu cap, ten phu cap,
+-- loai tinh, gia tri va trang thai.
+
+
+-- D4. XEM CHI TIET BANG BIEU THUE
+SELECT *
+FROM bieu_thue
+WHERE ma_bieu_thue = 'TNCN_MAU_2026'
+ORDER BY bac_thue;
+
+-- NOTE KET QUA MONG DOI:
+-- Hien thi 5 dong.
+-- Kiem tra bac thue, nguong duoi,
+-- nguong tren va thue suat.
+-- Bac thue thu 5 co nguong tren la NULL.
+
+
+-- D5. XEM CHI TIET NHAN VIEN KET HOP NGACH BAC
+SELECT
+    nv.ma_nhan_vien,
+    nv.ho_ten,
+    nv.ngay_sinh,
+    nv.gioi_tinh,
+    nv.email,
+    nv.so_dien_thoai,
+    nv.dia_chi,
+    nv.ngay_vao_lam,
+    nv.trang_thai,
+    nb.ma_ngach,
+    nb.ten_ngach,
+    nb.bac,
+    nb.he_so_luong
+FROM nhan_vien nv
+JOIN ngach_bac nb
+    ON nv.id_ngach_bac = nb.id_ngach_bac
+WHERE nv.ma_nhan_vien BETWEEN 'NV001' AND 'NV030'
+ORDER BY nv.ma_nhan_vien;
+
+-- NOTE KET QUA MONG DOI:
+-- Hien thi 30 nhan vien.
+-- Moi nhan vien co thong tin ngach bac tuong ung.
+-- Dung de xem chi tiet thong tin nhan vien va ngach bac.
+
+
+-- D6. XEM CHI TIET BANG CHAM CONG
+SELECT *
+FROM cham_cong
+WHERE ma_nhan_vien BETWEEN 'NV001' AND 'NV030'
+  AND nam = 2026
+  AND thang BETWEEN 1 AND 6
+ORDER BY ma_nhan_vien, thang;
+
+-- NOTE KET QUA MONG DOI:
+-- Hien thi 180 dong.
+-- Moi nhan vien co 6 dong cham cong.
+-- Kiem tra thang, nam, so ngay cong,
+-- so ngay nghi va gio tang ca.
+
+
+-- D7. XEM CHI TIET NHAN VIEN VA PHU CAP
+SELECT
+    nvp.ma_nhan_vien,
+    nv.ho_ten,
+    pc.ma_phu_cap,
+    pc.ten_phu_cap,
+    pc.loai_tinh,
+    pc.gia_tri,
+    nvp.gia_tri_ap_dung,
+    nvp.ngay_bat_dau,
+    nvp.ngay_ket_thuc,
+    nvp.ghi_chu
+FROM nhan_vien_phu_cap nvp
+JOIN nhan_vien nv
+    ON nv.ma_nhan_vien = nvp.ma_nhan_vien
+JOIN phu_cap pc
+    ON pc.id_phu_cap = nvp.id_phu_cap
+WHERE nvp.ma_nhan_vien BETWEEN 'NV001' AND 'NV030'
+ORDER BY nvp.ma_nhan_vien;
+
+-- NOTE KET QUA MONG DOI:
+-- Hien thi 30 dong.
+-- Moi nhan vien co mot loai phu cap mau.
+-- Kiem tra gia tri ap dung va thong tin phu cap.
+
+
+-- D8. XEM CHI TIET BANG LUONG
+SELECT
+    bl.ma_nhan_vien,
+    nv.ho_ten,
+    bl.thang,
+    bl.nam,
+    bl.luong_co_ban,
+    bl.tien_tang_ca,
+    bl.tong_phu_cap,
+    bl.tong_thu_nhap,
+    bl.bao_hiem,
+    bl.thu_nhap_tinh_thue,
+    bl.thue_tncn,
+    bl.khau_tru_khac,
+    bl.luong_thuc_linh,
+    bl.trang_thai,
+    bl.ghi_chu
+FROM bang_luong bl
+JOIN nhan_vien nv
+    ON nv.ma_nhan_vien = bl.ma_nhan_vien
+WHERE bl.ma_nhan_vien BETWEEN 'NV001' AND 'NV030'
+  AND bl.thang = 6
+  AND bl.nam = 2026
+ORDER BY bl.ma_nhan_vien;
+
+-- NOTE KET QUA MONG DOI:
+-- Hien thi 30 dong bang luong.
+-- Moi nhan vien co mot bang luong thang 06/2026.
+-- Kiem tra cac khoan luong, phu cap, bao hiem,
+-- thu nhap tinh thue va luong thuc linh.
+
+
+-- ============================================================
+-- E. HUONG DAN DOI CHIEU KET QUA
+-- ============================================================
+-- 1. Muon xem so luong ban ghi:
+--    Chay truy van C1.
+--
+-- 2. Muon xem thong tin chi tiet tung bang:
+--    Chay D1 den D8.
+--
+-- 3. Muon kiem tra nhan vien thieu cham cong:
+--    Chay C2. Ket qua mong doi: 0 dong.
+--
+-- 4. Muon kiem tra lien ket nhan vien - ngach bac:
+--    Chay C3. Ket qua mong doi: 0 dong.
+--
+-- 5. Muon kiem tra cac khoan tien am:
+--    Chay C4. Ket qua mong doi: 0 dong.
+--
+-- KET LUAN:
+-- C1-C4 dung de kiem tra dieu kien du lieu.
+-- D1-D8 dung de xem va doi chieu du lieu chi tiet.
+-- ============================================================
+
+
