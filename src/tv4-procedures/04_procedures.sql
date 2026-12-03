@@ -1,7 +1,7 @@
 -- ============================================================
 -- DE TAI DT09: QUAN LY TINH LUONG NHAN VIEN
 -- FILE: src/tv4-procedures/04_procedures.sql
--- TAC GIA: THANH VIEN 4 (TV4 - STORED PROCEDURES)
+-- TAC GIA: Hoang Nguyen Quynh Nhu (TV4 - STORED PROCEDURES)
 -- HE QTCSDL: POSTGRESQL 18
 -- ============================================================
 
