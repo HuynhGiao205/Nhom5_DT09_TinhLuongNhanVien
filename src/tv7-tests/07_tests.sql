@@ -410,21 +410,162 @@ END $$;
 
 
 -- =====================================================================
--- PHAN 4: KHUNG CHO TICH HOP TV3, TV4, TV5, TV6 (SE MO KHI MERGE MAIN)
+-- PHAN 4: KIEM THU TICH HOP TV3 (VIEWS), TV5 (FUNCTIONS), TV4 (PROCEDURES)
 -- =====================================================================
 
--- [TV3 - Views & Materialized View]
--- SELECT * FROM v_... LIMIT 10;
--- REFRESH MATERIALIZED VIEW mv_...;
--- SELECT * FROM mv_... LIMIT 10;
+-- 4.1. [TV3 - Views & Materialized View]
+-- Ca 1 (Hop le): Truy van VIEW thuong v_phieu_luong_chi_tiet (thang 6/2026 -> 30 dong)
+SELECT COUNT(*) AS so_dong_v_phieu_luong_thang_06
+FROM v_phieu_luong_chi_tiet
+WHERE thang = 6 AND nam = 2026;
 
--- [TV5 - Functions (Trong tam DT09: Thue luy tien & Thuc linh + doi chieu >= 5 NV)]
--- Ca hop le & Ca vi pham cho tung ham cua TV5.
+-- Ca 2 (Hop le): Lam moi va truy van MATERIALIZED VIEW mv_bao_cao_quy_luong_thang
+REFRESH MATERIALIZED VIEW CONCURRENTLY mv_bao_cao_quy_luong_thang;
+SELECT nam, thang, tong_so_nhan_vien, tong_quy_thu_nhap, tong_chi_tra_thuc_te
+FROM mv_bao_cao_quy_luong_thang;
 
--- [TV4 - Procedures]
--- Ca hop le & Ca vi pham cho tung thu tuc cua TV4.
 
--- [TV6 - Triggers]
+-- 4.2. [TV5 - Functions (Trong tam DT09)]
+-- a) fn_lay_tham_so:
+-- Ca hop le: Lay LUONG_CO_SO vao ngay 2026-06-30 (= 2340000)
+SELECT fn_lay_tham_so('LUONG_CO_SO', DATE '2026-06-30') AS luong_co_so_hien_hanh;
+
+-- Ca vi pham: Ma tham so khong ton tai -> Bi chan boi no_data_found
+DO $$
+BEGIN
+    PERFORM fn_lay_tham_so('MA_KHONG_TON_TAI', DATE '2026-06-30');
+    RAISE EXCEPTION '[FAIL - 4.2a] Ham khong chan duoc ma tham so sai!';
+EXCEPTION WHEN no_data_found THEN
+    RAISE NOTICE '[PASS - 4.2a] fn_lay_tham_so da chan dung ma khong ton tai: %', SQLERRM;
+END $$;
+
+-- b) fn_tinh_thue_tncn:
+-- Ca hop le: Thu nhap tinh thue 30.000.000 -> 4.350.000
+SELECT fn_tinh_thue_tncn(30000000, DATE '2026-06-30') AS thue_ham_30tr,
+       4350000 AS thue_tinh_tay_30tr;
+
+-- Ca bien/am: Thu nhap tinh thue <= 0 -> Tra ve 0
+SELECT fn_tinh_thue_tncn(0, DATE '2026-06-30') AS thue_0,
+       fn_tinh_thue_tncn(-500000, DATE '2026-06-30') AS thue_am;
+
+-- c) fn_tinh_luong & fn_luong_thuc_linh:
+-- Ca hop le: Tinh luong chi tiet cho >= 5 nhan vien dai dien cac ngach bac (thang 1/2026)
+SELECT f.ma_nhan_vien,
+       f.luong_co_ban,
+       f.tien_tang_ca,
+       f.tong_phu_cap,
+       f.tong_thu_nhap,
+       f.bao_hiem,
+       f.thu_nhap_tinh_thue,
+       f.thue_tncn,
+       f.luong_thuc_linh
+FROM unnest(ARRAY['NV001', 'NV002', 'NV003', 'NV005', 'NV006']) AS ds(ma_nv)
+CROSS JOIN LATERAL fn_tinh_luong(ds.ma_nv, 1, 2026, 0, 0) AS f
+ORDER BY f.ma_nhan_vien;
+
+-- Ca vi pham: Ma nhan vien khong ton tai -> Bi chan boi no_data_found
+DO $$
+BEGIN
+    PERFORM * FROM fn_tinh_luong('NV_KHONG_TON_TAI', 1, 2026);
+    RAISE EXCEPTION '[FAIL - 4.2c] Ham khong chan duoc nhan vien khong ton tai!';
+EXCEPTION WHEN no_data_found THEN
+    RAISE NOTICE '[PASS - 4.2c] fn_tinh_luong da chan dung ma NV khong ton tai: %', SQLERRM;
+END $$;
+
+
+-- 4.3. [TV4 - Procedures]
+-- a) sp_them_nhan_vien:
+-- Ca hop le: Them NV_TEST_TV4 bang tham so DEFAULT, sau do don sach
+DO $$
+DECLARE
+    v_tb TEXT;
+    v_id_ngach BIGINT;
+BEGIN
+    SELECT id_ngach_bac INTO v_id_ngach FROM ngach_bac LIMIT 1;
+    CALL sp_them_nhan_vien('NV_TEST_TV4', 'Tran Van Test TV4', DATE '2026-01-10', v_id_ngach, v_tb, DATE '1999-03-15', 'NAM', 'tv4_test@example.com');
+    DELETE FROM nhan_vien WHERE ma_nhan_vien = 'NV_TEST_TV4';
+    RAISE NOTICE '[PASS - 4.3a1] sp_them_nhan_vien hop le: %', v_tb;
+END $$;
+
+-- Ca vi pham: ngay_sinh >= ngay_vao_lam -> Bi chan
+DO $$
+DECLARE
+    v_tb TEXT;
+    v_id_ngach BIGINT;
+BEGIN
+    SELECT id_ngach_bac INTO v_id_ngach FROM ngach_bac LIMIT 1;
+    CALL sp_them_nhan_vien('NV_TEST_ERR', 'Loi Ngay Sinh', DATE '2026-01-10', v_id_ngach, v_tb, DATE '2027-01-01');
+    RAISE EXCEPTION '[FAIL - 4.3a2] sp_them_nhan_vien khong chan duoc ngay sinh sai!';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 4.3a2] sp_them_nhan_vien da chan dung loi: %', SQLERRM;
+END $$;
+
+-- b) sp_cap_nhat_cham_cong:
+-- Ca hop le: Cham cong thang 7/2026 cho NV001, sau do xoa sach
+DO $$
+DECLARE
+    v_id_cc BIGINT := NULL;
+BEGIN
+    CALL sp_cap_nhat_cham_cong('NV001', 7::SMALLINT, 2026::SMALLINT, 24.0, 1.0, 4.0, 'Test TV4', v_id_cc);
+    DELETE FROM cham_cong WHERE id_cham_cong = v_id_cc;
+    RAISE NOTICE '[PASS - 4.3b1] sp_cap_nhat_cham_cong hop le (id=%).', v_id_cc;
+END $$;
+
+-- Ca vi pham: Tong ngay cong + nghi > 31 -> Bi chan
+DO $$
+DECLARE
+    v_id_cc BIGINT := NULL;
+BEGIN
+    CALL sp_cap_nhat_cham_cong('NV001', 7::SMALLINT, 2026::SMALLINT, 28.0, 5.0, 0, NULL, v_id_cc);
+    RAISE EXCEPTION '[FAIL - 4.3b2] sp_cap_nhat_cham_cong khong chan duoc tong ngay > 31!';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 4.3b2] sp_cap_nhat_cham_cong da chan dung loi: %', SQLERRM;
+END $$;
+
+-- c) sp_tinh_luong_thang & sp_chot_trang_thai_bang_luong:
+-- Ca hop le: Tinh luong thang 5/2026 cho NV001, duyet NHAP -> DA_DUYET -> DA_THANH_TOAN, sau do don sach
+DO $$
+DECLARE
+    v_so_nv INT;
+    v_quy NUMERIC(18,2);
+    v_so_cap_nhat INT;
+BEGIN
+    CALL sp_tinh_luong_thang(5::SMALLINT, 2026::SMALLINT, v_so_nv, v_quy, 'NV001', 0);
+    CALL sp_chot_trang_thai_bang_luong(5::SMALLINT, 2026::SMALLINT, 'DA_DUYET', v_so_cap_nhat, 'NV001');
+    CALL sp_chot_trang_thai_bang_luong(5::SMALLINT, 2026::SMALLINT, 'DA_THANH_TOAN', v_so_cap_nhat, 'NV001');
+    DELETE FROM bang_luong WHERE ma_nhan_vien = 'NV001' AND thang = 5 AND nam = 2026;
+    RAISE NOTICE '[PASS - 4.3c1] sp_tinh_luong_thang & sp_chot_trang_thai hop le (so_nv=%, quy=%).', v_so_nv, v_quy;
+END $$;
+
+-- Ca vi pham 1: sp_tinh_luong_thang voi thang = 13 -> Bi chan
+DO $$
+DECLARE
+    v_so_nv INT;
+    v_quy NUMERIC(18,2);
+BEGIN
+    CALL sp_tinh_luong_thang(13::SMALLINT, 2026::SMALLINT, v_so_nv, v_quy, 'NV001', 0);
+    RAISE EXCEPTION '[FAIL - 4.3c2] sp_tinh_luong_thang khong chan duoc thang = 13!';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 4.3c2] sp_tinh_luong_thang da chan dung thang = 13: %', SQLERRM;
+END $$;
+
+-- Ca vi pham 2: sp_chot_trang_thai_bang_luong nhay coc NHAP -> DA_THANH_TOAN -> Bi chan
+DO $$
+DECLARE
+    v_so_cap_nhat INT;
+BEGIN
+    CALL sp_chot_trang_thai_bang_luong(6::SMALLINT, 2026::SMALLINT, 'DA_THANH_TOAN', v_so_cap_nhat, 'NV001');
+    RAISE EXCEPTION '[FAIL - 4.3c3] sp_chot_trang_thai khong chan duoc nhay coc trang thai!';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 4.3c3] sp_chot_trang_thai da chan dung nhay coc NHAP -> DA_THANH_TOAN: %', SQLERRM;
+END $$;
+
+
+-- 4.4. [TV6 - Triggers] (Cho TV6 merge 06_triggers.sql vao main)
 -- Ca hop le & Ca vi pham cho tung trigger (INSERT, UPDATE, DELETE; BEFORE, AFTER).
 
 
