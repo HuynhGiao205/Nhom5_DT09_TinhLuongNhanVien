@@ -217,15 +217,16 @@ END $$;
 
 
 -- 2.6. Bang BANG_LUONG:
--- [Ca vi pham] luong_thuc_linh < 0
+-- [Ca vi pham] luong_thuc_linh < 0 (chan boi CHECK hoac trigger cong thuc)
 DO $$
 BEGIN
     INSERT INTO bang_luong (ma_nhan_vien, thang, nam, luong_co_ban, tong_thu_nhap, luong_thuc_linh)
     VALUES ('NV001', 9, 2026, 5000000, 5000000, -100000);
 
     RAISE EXCEPTION '[FAIL - 2.6] Khong chan duoc luong_thuc_linh am!';
-EXCEPTION WHEN check_violation THEN
-    RAISE NOTICE '[PASS - 2.6] Da chan dung CHECK tien >= 0: %', SQLERRM;
+EXCEPTION WHEN check_violation OR raise_exception THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 2.6] Da chan dung tien am / sai cong thuc: %', SQLERRM;
 END $$;
 
 
@@ -525,7 +526,7 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- c) sp_tinh_luong_thang & sp_chot_trang_thai_bang_luong:
--- Ca hop le: Tinh luong thang 5/2026 cho NV001, duyet NHAP -> DA_DUYET -> DA_THANH_TOAN, sau do don sach
+-- Ca hop le: Tinh luong thang 5/2026 cho NV001, duyet NHAP -> DA_DUYET -> DA_THANH_TOAN (tu rollback giu sach DB)
 DO $$
 DECLARE
     v_so_nv INT;
@@ -535,8 +536,12 @@ BEGIN
     CALL sp_tinh_luong_thang(5::SMALLINT, 2026::SMALLINT, v_so_nv, v_quy, 'NV001', 0);
     CALL sp_chot_trang_thai_bang_luong(5::SMALLINT, 2026::SMALLINT, 'DA_DUYET', v_so_cap_nhat, 'NV001');
     CALL sp_chot_trang_thai_bang_luong(5::SMALLINT, 2026::SMALLINT, 'DA_THANH_TOAN', v_so_cap_nhat, 'NV001');
-    DELETE FROM bang_luong WHERE ma_nhan_vien = 'NV001' AND thang = 5 AND nam = 2026;
     RAISE NOTICE '[PASS - 4.3c1] sp_tinh_luong_thang & sp_chot_trang_thai hop le (so_nv=%, quy=%).', v_so_nv, v_quy;
+    RAISE EXCEPTION '__CLEAN_ROLLBACK__';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> '__CLEAN_ROLLBACK__' THEN
+        RAISE EXCEPTION '%', SQLERRM;
+    END IF;
 END $$;
 
 -- Ca vi pham 1: sp_tinh_luong_thang voi thang = 13 -> Bi chan
@@ -565,8 +570,134 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 
--- 4.4. [TV6 - Triggers] (Cho TV6 merge 06_triggers.sql vao main)
--- Ca hop le & Ca vi pham cho tung trigger (INSERT, UPDATE, DELETE; BEFORE, AFTER).
+-- 4.4. [TV6 - Triggers (06_triggers.sql)]
+-- a) trg_cc_kiem_tra (BEFORE INSERT OR UPDATE tren cham_cong):
+-- Ca hop le: Cham cong thang 7/2026 cho NV001 (tu rollback)
+DO $$
+BEGIN
+    INSERT INTO cham_cong (ma_nhan_vien, thang, nam, so_ngay_cong, so_ngay_nghi, gio_tang_ca)
+    VALUES ('NV001', 7, 2026, 22, 1, 4);
+    RAISE NOTICE '[PASS - 4.4a1] trg_cc_kiem_tra cho phep cham cong hop le.';
+    RAISE EXCEPTION '__CLEAN_ROLLBACK__';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> '__CLEAN_ROLLBACK__' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+END $$;
+
+-- Ca vi pham: Thang 2/2027 chi co 28 ngay nhung nhap tong 30 ngay -> Bi chan
+DO $$
+BEGIN
+    INSERT INTO cham_cong (ma_nhan_vien, thang, nam, so_ngay_cong, so_ngay_nghi, gio_tang_ca)
+    VALUES ('NV001', 2, 2027, 25, 5, 0);
+    RAISE EXCEPTION '[FAIL - 4.4a2] trg_cc_kiem_tra khong chan duoc tong ngay > so ngay thang 2!';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 4.4a2] trg_cc_kiem_tra da chan dung: %', SQLERRM;
+END $$;
+
+-- b) trg_bl_1_bao_ve_khoa (BEFORE UPDATE tren bang_luong - OLD/NEW):
+-- Ca vi pham: Nhay coc tu NHAP len DA_THANH_TOAN -> Bi chan
+DO $$
+BEGIN
+    UPDATE bang_luong
+    SET trang_thai = 'DA_THANH_TOAN'
+    WHERE ma_nhan_vien = 'NV001' AND thang = 6 AND nam = 2026;
+    RAISE EXCEPTION '[FAIL - 4.4b] trg_bl_1_bao_ve_khoa khong chan duoc nhay coc trang thai!';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 4.4b] trg_bl_1_bao_ve_khoa da chan dung: %', SQLERRM;
+END $$;
+
+-- c) trg_bl_2_kiem_tra_cong_thuc (BEFORE INSERT OR UPDATE tren bang_luong):
+-- Ca vi pham: tong_thu_nhap sai lech so voi luong_co_ban + tien_tang_ca + tong_phu_cap -> Bi chan
+DO $$
+BEGIN
+    INSERT INTO bang_luong (
+        ma_nhan_vien, thang, nam, luong_co_ban, tien_tang_ca, tong_phu_cap,
+        tong_thu_nhap, bao_hiem, thue_tncn, khau_tru_khac, luong_thuc_linh
+    ) VALUES (
+        'NV001', 5, 2026, 4000000, 500000, 500000,
+        9999999, 0, 0, 0, 9999999
+    );
+    RAISE EXCEPTION '[FAIL - 4.4c] trg_bl_2_kiem_tra_cong_thuc khong chan duoc sai cong thuc!';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 4.4c] trg_bl_2_kiem_tra_cong_thuc da chan dung: %', SQLERRM;
+END $$;
+
+-- d) trg_bl_3_chan_xoa (BEFORE DELETE tren bang_luong - OLD):
+-- Ca vi pham: Duyet tam phieu luong thang 6/2026 roi thu DELETE -> Bi chan
+DO $$
+BEGIN
+    UPDATE bang_luong SET trang_thai = 'DA_DUYET'
+    WHERE ma_nhan_vien = 'NV001' AND thang = 6 AND nam = 2026;
+
+    DELETE FROM bang_luong
+    WHERE ma_nhan_vien = 'NV001' AND thang = 6 AND nam = 2026;
+
+    RAISE EXCEPTION '[FAIL - 4.4d] trg_bl_3_chan_xoa khong chan duoc xoa phieu DA_DUYET!';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 4.4d] trg_bl_3_chan_xoa da chan dung xoa phieu da duyet: %', SQLERRM;
+END $$;
+
+-- e) trg_bl_4_nhat_ky (AFTER INSERT OR UPDATE OR DELETE tren bang_luong):
+-- Ca hop le: Them phieu luong hop le thang 5/2026 -> tu dong ghi vao nhat_ky_bang_luong (tu rollback)
+DO $$
+DECLARE
+    v_dem INT;
+BEGIN
+    INSERT INTO bang_luong (
+        ma_nhan_vien, thang, nam, luong_co_ban, tien_tang_ca, tong_phu_cap,
+        tong_thu_nhap, bao_hiem, thue_tncn, khau_tru_khac, luong_thuc_linh
+    ) VALUES (
+        'NV001', 5, 2026, 4000000, 500000, 500000,
+        5000000, 420000, 0, 0, 4580000
+    );
+
+    SELECT COUNT(*) INTO v_dem
+    FROM nhat_ky_bang_luong
+    WHERE ma_nhan_vien = 'NV001' AND thang = 5 AND nam = 2026 AND hanh_dong = 'THEM';
+
+    IF v_dem = 0 THEN
+        RAISE EXCEPTION '[FAIL - 4.4e] trg_bl_4_nhat_ky khong ghi log khi INSERT!';
+    END IF;
+    RAISE NOTICE '[PASS - 4.4e] trg_bl_4_nhat_ky da ghi log tu dong (% dong).', v_dem;
+    RAISE EXCEPTION '__CLEAN_ROLLBACK__';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> '__CLEAN_ROLLBACK__' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+END $$;
+
+-- f) trg_nv_cap_nhat (BEFORE UPDATE tren nhan_vien - OLD/NEW):
+-- Ca vi pham: Chuyen NV001 sang DA_NGHI roi thu doi lai DANG_LAM -> Bi chan
+DO $$
+BEGIN
+    UPDATE nhan_vien SET trang_thai = 'DA_NGHI' WHERE ma_nhan_vien = 'NV001';
+    UPDATE nhan_vien SET trang_thai = 'DANG_LAM' WHERE ma_nhan_vien = 'NV001';
+    RAISE EXCEPTION '[FAIL - 4.4f] trg_nv_cap_nhat khong chan duoc khoi phuc tu DA_NGHI!';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 4.4f] trg_nv_cap_nhat da chan dung: %', SQLERRM;
+END $$;
+
+-- g) trg_nvpc_kiem_tra (BEFORE INSERT OR UPDATE tren nhan_vien_phu_cap):
+-- Ca vi pham: Gan phu cap trung khoang thoi gian dang hieu luc -> Bi chan
+DO $$
+DECLARE
+    v_id_pc BIGINT;
+BEGIN
+    SELECT id_phu_cap INTO v_id_pc
+    FROM nhan_vien_phu_cap
+    WHERE ma_nhan_vien = 'NV001'
+    LIMIT 1;
+
+    INSERT INTO nhan_vien_phu_cap (ma_nhan_vien, id_phu_cap, ngay_bat_dau, gia_tri_ap_dung)
+    VALUES ('NV001', v_id_pc, DATE '2026-03-01', 500000);
+
+    RAISE EXCEPTION '[FAIL - 4.4g] trg_nvpc_kiem_tra khong chan duoc phu cap trung khoang thoi gian!';
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
+    RAISE NOTICE '[PASS - 4.4g] trg_nvpc_kiem_tra da chan dung trung thoi gian: %', SQLERRM;
+END $$;
 
 
 -- =====================================================================
