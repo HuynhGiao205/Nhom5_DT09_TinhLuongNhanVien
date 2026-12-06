@@ -1,0 +1,14 @@
+# He dieu hanh & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Thong tin nhay cam / Mat khau
+.env
+*.env
+*.secret
+
+# File tam & log
+*.log
+*.tmp
