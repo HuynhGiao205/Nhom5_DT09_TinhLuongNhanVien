@@ -186,180 +186,135 @@ $$;
 
 
 -- ============================================================
--- 3. THU TUC TINH LUONG HANG THANG CHO TOAN BO NHAN VIEN DANG LAM
--- Dap ung: IN, OUT, DEFAULT, bien cuc bo, IF, LOOP (2 vong lap), RAISE EXCEPTION, EXCEPTION
+-- 3. THU TUC TINH LUONG HANG THANG
+-- Su dung ham fn_tinh_luong cua TV5 de dong bo cong thuc
 -- ============================================================
+
 CREATE OR REPLACE PROCEDURE sp_tinh_luong_thang(
     IN p_thang SMALLINT,
     IN p_nam SMALLINT,
     OUT p_so_nv_da_tinh INT,
     OUT p_tong_quy_luong NUMERIC(18,2),
-    IN p_ma_nhan_vien VARCHAR(20) DEFAULT NULL, -- NULL: tinh cho tat ca NV DANG_LAM
-    IN p_khau_tru_khac NUMERIC(18,2) DEFAULT 0
+    IN p_ma_nhan_vien VARCHAR(20) DEFAULT NULL,
+    IN p_khau_tru_khac NUMERIC(18,2) DEFAULT 0,
+    IN p_so_nguoi_phu_thuoc INTEGER DEFAULT 0
 )
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_ngay_tinh DATE;
-    v_luong_co_so NUMERIC(18,4) := 2340000;      -- Gia tri mac dinh neu chua cau hinh trong tham_so_luong
-    v_ngay_cong_chuan NUMERIC(18,4) := 26;       -- 26 ngay cong chuan/thang
-    v_ty_le_bh NUMERIC(18,4) := 0.105;           -- 10.5% BHXH + BHYT + BHTN
-    v_he_so_tang_ca NUMERIC(18,4) := 1.5;        -- He so tang ca 150%
-    v_giam_tru_ban_than NUMERIC(18,4) := 11000000; -- Giam tru gia canh ban than 11 trieu
-
     rec_nv RECORD;
-    rec_thue RECORD;
-
-    v_so_ngay_cong NUMERIC(5,2);
-    v_gio_tang_ca NUMERIC(7,2);
-    v_luong_ngach NUMERIC(18,2);
-    v_luong_co_ban_thuc_te NUMERIC(18,2);
-    v_tien_tang_ca NUMERIC(18,2);
-    v_tong_phu_cap NUMERIC(18,2);
-    v_tong_thu_nhap NUMERIC(18,2);
-    v_bao_hiem NUMERIC(18,2);
-    v_thu_nhap_tinh_thue NUMERIC(18,2);
-    v_thue_tncn NUMERIC(18,2);
-    v_luong_thuc_linh NUMERIC(18,2);
+    rec_luong RECORD;
     v_trang_thai_bl VARCHAR(20);
-    v_phan_chiu_thue_bac NUMERIC(18,2);
+    v_so_dong INT;
+    v_co_nhan_vien BOOLEAN := FALSE;
 BEGIN
-    -- Kiem tra tham so dau vao
-    IF p_thang NOT BETWEEN 1 AND 12 OR p_nam NOT BETWEEN 2000 AND 2100 THEN
-        RAISE EXCEPTION 'Thang (%) hoac nam (%) tinh luong khong hop le!', p_thang, p_nam;
+    -- 1. Kiem tra tham so
+    IF p_thang NOT BETWEEN 1 AND 12
+       OR p_nam NOT BETWEEN 2000 AND 2100 THEN
+        RAISE EXCEPTION
+            'Thang (%) hoac nam (%) khong hop le!',
+            p_thang, p_nam;
     END IF;
 
-    IF p_khau_tru_khac < 0 THEN
-        RAISE EXCEPTION 'Khoan khau tru khac (%) khong duoc am!', p_khau_tru_khac;
+    IF p_khau_tru_khac IS NULL OR p_khau_tru_khac < 0 THEN
+        RAISE EXCEPTION
+            'Khoan khau tru khac khong duoc NULL hoac am!';
     END IF;
 
-    v_ngay_tinh := MAKE_DATE(p_nam, p_thang, 1);
+    IF p_so_nguoi_phu_thuoc IS NULL
+       OR p_so_nguoi_phu_thuoc < 0 THEN
+        RAISE EXCEPTION
+            'So nguoi phu thuoc khong hop le!';
+    END IF;
+
+    -- Neu tinh tat ca nhan vien thi khong ap dung
+    -- mot so nguoi phu thuoc chung cho toan bo nhan vien.
+    IF p_ma_nhan_vien IS NULL
+       AND p_so_nguoi_phu_thuoc > 0 THEN
+        RAISE EXCEPTION
+            'Chi nhap so nguoi phu thuoc khi tinh rieng mot nhan vien!';
+    END IF;
+
     p_so_nv_da_tinh := 0;
     p_tong_quy_luong := 0;
 
-    -- Lay cac tham so luong dang hieu luc tu bang tham_so_luong (neu da nhap)
-    SELECT COALESCE((
-        SELECT gia_tri FROM tham_so_luong
-        WHERE ma_tham_so = 'LUONG_CO_SO'
-          AND ngay_hieu_luc <= v_ngay_tinh
-          AND (ngay_het_hieu_luc IS NULL OR ngay_het_hieu_luc >= v_ngay_tinh)
-        ORDER BY ngay_hieu_luc DESC LIMIT 1
-    ), v_luong_co_so) INTO v_luong_co_so;
-
-    SELECT COALESCE((
-        SELECT gia_tri FROM tham_so_luong
-        WHERE ma_tham_so = 'NGAY_CONG_CHUAN'
-          AND ngay_hieu_luc <= v_ngay_tinh
-          AND (ngay_het_hieu_luc IS NULL OR ngay_het_hieu_luc >= v_ngay_tinh)
-        ORDER BY ngay_hieu_luc DESC LIMIT 1
-    ), v_ngay_cong_chuan) INTO v_ngay_cong_chuan;
-
-    SELECT COALESCE((
-        SELECT gia_tri FROM tham_so_luong
-        WHERE ma_tham_so = 'TY_LE_BAO_HIEM'
-          AND ngay_hieu_luc <= v_ngay_tinh
-          AND (ngay_het_hieu_luc IS NULL OR ngay_het_hieu_luc >= v_ngay_tinh)
-        ORDER BY ngay_hieu_luc DESC LIMIT 1
-    ), v_ty_le_bh) INTO v_ty_le_bh;
-
-    -- VONG LAP 1: Duyet qua danh sach nhan vien can tinh luong
+    -- 2. Duyet nhan vien dang lam
     FOR rec_nv IN
-        SELECT nv.ma_nhan_vien, nv.ho_ten, nb.he_so_luong
-        FROM nhan_vien nv
-        JOIN ngach_bac nb ON nv.id_ngach_bac = nb.id_ngach_bac
-        WHERE nv.trang_thai = 'DANG_LAM'
-          AND (p_ma_nhan_vien IS NULL OR nv.ma_nhan_vien = BTRIM(p_ma_nhan_vien))
-        ORDER BY nv.ma_nhan_vien
+        SELECT ma_nhan_vien, ho_ten
+        FROM nhan_vien
+        WHERE trang_thai = 'DANG_LAM'
+          AND (
+              p_ma_nhan_vien IS NULL
+              OR ma_nhan_vien = BTRIM(p_ma_nhan_vien)
+          )
+        ORDER BY ma_nhan_vien
     LOOP
-        -- Kiem tra bang luong thang nay da bi khoa (DA_DUYET / DA_THANH_TOAN) chua
-        SELECT trang_thai INTO v_trang_thai_bl
+        v_co_nhan_vien := TRUE;
+
+        -- 3. Kiem tra bang luong da duyet/thanh toan
+        SELECT trang_thai
+        INTO v_trang_thai_bl
         FROM bang_luong
         WHERE ma_nhan_vien = rec_nv.ma_nhan_vien
           AND thang = p_thang
           AND nam = p_nam;
 
         IF v_trang_thai_bl IN ('DA_DUYET', 'DA_THANH_TOAN') THEN
-            RAISE NOTICE 'Bo qua NV % vi bang luong thang %/% da o trang thai %',
-                rec_nv.ma_nhan_vien, p_thang, p_nam, v_trang_thai_bl;
+            RAISE NOTICE
+                'Bo qua nhan vien % vi bang luong da o trang thai %',
+                rec_nv.ma_nhan_vien, v_trang_thai_bl;
+
             CONTINUE;
         END IF;
 
-        -- Lay du lieu cham cong cua nhan vien trong thang
-        SELECT so_ngay_cong, gio_tang_ca
-        INTO v_so_ngay_cong, v_gio_tang_ca
-        FROM cham_cong
-        WHERE ma_nhan_vien = rec_nv.ma_nhan_vien
-          AND thang = p_thang
-          AND nam = p_nam;
+        -- 4. Goi ham tinh luong cua TV5
+        SELECT *
+        INTO rec_luong
+        FROM fn_tinh_luong(
+            rec_nv.ma_nhan_vien,
+            p_thang::INTEGER,
+            p_nam::INTEGER,
+            p_so_nguoi_phu_thuoc,
+            p_khau_tru_khac
+        );
 
-        IF NOT FOUND THEN
-            v_so_ngay_cong := 0;
-            v_gio_tang_ca := 0;
-        END IF;
-
-        -- 1. Tinh luong ngach bac & luong theo ngay cong thuc te
-        v_luong_ngach := ROUND(v_luong_co_so * rec_nv.he_so_luong, 2);
-        v_luong_co_ban_thuc_te := ROUND((v_luong_ngach / v_ngay_cong_chuan) * v_so_ngay_cong, 2);
-
-        -- 2. Tinh tien tang ca (don gia gio = luong ngach / ngay cong chuan / 8 gio)
-        v_tien_tang_ca := ROUND((v_luong_ngach / v_ngay_cong_chuan / 8.0) * v_gio_tang_ca * v_he_so_tang_ca, 2);
-
-        -- 3. Tinh tong phu cap dang hieu luc trong thang (ho tro ca CO_DINH va PHAN_TRAM)
-        SELECT COALESCE(SUM(
-            CASE
-                WHEN pc.loai_tinh = 'CO_DINH' THEN COALESCE(nvpc.gia_tri_ap_dung, pc.gia_tri)
-                WHEN pc.loai_tinh = 'PHAN_TRAM' THEN ROUND(v_luong_ngach * (COALESCE(nvpc.gia_tri_ap_dung, pc.gia_tri) / 100.0), 2)
-                ELSE 0
-            END
-        ), 0) INTO v_tong_phu_cap
-        FROM nhan_vien_phu_cap nvpc
-        JOIN phu_cap pc ON nvpc.id_phu_cap = pc.id_phu_cap
-        WHERE nvpc.ma_nhan_vien = rec_nv.ma_nhan_vien
-          AND pc.trang_thai = TRUE
-          AND nvpc.ngay_bat_dau <= (v_ngay_tinh + INTERVAL '1 month - 1 day')::DATE
-          AND (nvpc.ngay_ket_thuc IS NULL OR nvpc.ngay_ket_thuc >= v_ngay_tinh);
-
-        -- 4. Tong thu nhap & bao hiem
-        v_tong_thu_nhap := v_luong_co_ban_thuc_te + v_tien_tang_ca + v_tong_phu_cap;
-        v_bao_hiem := ROUND(v_luong_ngach * v_ty_le_bh, 2);
-
-        -- 5. Thu nhap tinh thue = Tong thu nhap - Bao hiem - Giam tru ban than (khong am)
-        v_thu_nhap_tinh_thue := GREATEST(v_tong_thu_nhap - v_bao_hiem - v_giam_tru_ban_than, 0);
-
-        -- 6. VONG LAP 2: Tinh thue TNCN luy tien tung phan tu bang bieu_thue
-        v_thue_tncn := 0;
-        IF v_thu_nhap_tinh_thue > 0 THEN
-            FOR rec_thue IN
-                SELECT bac_thue, nguong_duoi, nguong_tren, thue_suat
-                FROM bieu_thue
-                WHERE ngay_hieu_luc <= v_ngay_tinh
-                  AND (ngay_het_hieu_luc IS NULL OR ngay_het_hieu_luc >= v_ngay_tinh)
-                ORDER BY bac_thue ASC
-            LOOP
-                IF v_thu_nhap_tinh_thue > rec_thue.nguong_duoi THEN
-                    IF rec_thue.nguong_tren IS NULL OR v_thu_nhap_tinh_thue <= rec_thue.nguong_tren THEN
-                        v_phan_chiu_thue_bac := v_thu_nhap_tinh_thue - rec_thue.nguong_duoi;
-                    ELSE
-                        v_phan_chiu_thue_bac := rec_thue.nguong_tren - rec_thue.nguong_duoi;
-                    END IF;
-                    v_thue_tncn := v_thue_tncn + ROUND(v_phan_chiu_thue_bac * (rec_thue.thue_suat / 100.0), 2);
-                END IF;
-            END LOOP;
-        END IF;
-
-        -- 7. Luong thuc linh (dam bao >= 0 theo rang buoc ck_bang_luong_tien)
-        v_luong_thuc_linh := GREATEST(v_tong_thu_nhap - v_bao_hiem - v_thue_tncn - p_khau_tru_khac, 0);
-
-        -- 8. Luu ket qua vao bang_luong (INSERT hoac UPDATE neu dang o trang thai NHAP)
+        -- 5. Luu ket qua vao bang luong
         INSERT INTO bang_luong (
-            ma_nhan_vien, thang, nam, luong_co_ban, tien_tang_ca, tong_phu_cap,
-            tong_thu_nhap, bao_hiem, thu_nhap_tinh_thue, thue_tncn,
-            khau_tru_khac, luong_thuc_linh, trang_thai, ngay_tinh_luong, ghi_chu
-        ) VALUES (
-            rec_nv.ma_nhan_vien, p_thang, p_nam, v_luong_co_ban_thuc_te, v_tien_tang_ca, v_tong_phu_cap,
-            v_tong_thu_nhap, v_bao_hiem, v_thu_nhap_tinh_thue, v_thue_tncn,
-            p_khau_tru_khac, v_luong_thuc_linh, 'NHAP', CURRENT_TIMESTAMP,
-            FORMAT('Tinh tu dong thang %s/%s', p_thang, p_nam)
+            ma_nhan_vien,
+            thang,
+            nam,
+            luong_co_ban,
+            tien_tang_ca,
+            tong_phu_cap,
+            tong_thu_nhap,
+            bao_hiem,
+            thu_nhap_tinh_thue,
+            thue_tncn,
+            khau_tru_khac,
+            luong_thuc_linh,
+            trang_thai,
+            ngay_tinh_luong,
+            ghi_chu
+        )
+        VALUES (
+            rec_luong.ma_nhan_vien,
+            p_thang,
+            p_nam,
+            rec_luong.luong_co_ban,
+            rec_luong.tien_tang_ca,
+            rec_luong.tong_phu_cap,
+            rec_luong.tong_thu_nhap,
+            rec_luong.bao_hiem,
+            rec_luong.thu_nhap_tinh_thue,
+            rec_luong.thue_tncn,
+            rec_luong.khau_tru_khac,
+            rec_luong.luong_thuc_linh,
+            'NHAP',
+            CURRENT_TIMESTAMP,
+            FORMAT(
+                'Tinh luong thang %s/%s bang fn_tinh_luong',
+                p_thang, p_nam
+            )
         )
         ON CONFLICT (ma_nhan_vien, thang, nam)
         DO UPDATE SET
@@ -373,22 +328,35 @@ BEGIN
             khau_tru_khac = EXCLUDED.khau_tru_khac,
             luong_thuc_linh = EXCLUDED.luong_thuc_linh,
             ngay_tinh_luong = CURRENT_TIMESTAMP,
-            ghi_chu = EXCLUDED.ghi_chu;
+            ghi_chu = EXCLUDED.ghi_chu
+        WHERE bang_luong.trang_thai = 'NHAP';
 
-        p_so_nv_da_tinh := p_so_nv_da_tinh + 1;
-        p_tong_quy_luong := p_tong_quy_luong + v_luong_thuc_linh;
+        GET DIAGNOSTICS v_so_dong = ROW_COUNT;
+
+        IF v_so_dong > 0 THEN
+            p_so_nv_da_tinh := p_so_nv_da_tinh + 1;
+            p_tong_quy_luong :=
+                p_tong_quy_luong + rec_luong.luong_thuc_linh;
+        END IF;
     END LOOP;
 
-    IF p_ma_nhan_vien IS NOT NULL AND p_so_nv_da_tinh = 0 AND v_trang_thai_bl IS NULL THEN
-        RAISE EXCEPTION 'Khong tim thay nhan vien % o trang thai DANG_LAM de tinh luong!', p_ma_nhan_vien;
+    -- 6. Kiem tra nhan vien can tinh
+    IF NOT v_co_nhan_vien THEN
+        RAISE EXCEPTION
+            'Khong tim thay nhan vien DANG_LAM phu hop de tinh luong!';
     END IF;
+
+    RAISE NOTICE
+        'Da tinh luong cho % nhan vien. Tong quy luong: % VND',
+        p_so_nv_da_tinh, p_tong_quy_luong;
 
 EXCEPTION
     WHEN OTHERS THEN
-        RAISE EXCEPTION 'Loi trong qua trinh tinh luong thang %/%: %', p_thang, p_nam, SQLERRM;
+        RAISE EXCEPTION
+            'Loi tinh luong thang %/%: %',
+            p_thang, p_nam, SQLERRM;
 END;
 $$;
-
 
 -- ============================================================
 -- 4. THU TUC THAO TAC PHUC VU TINH LUONG: DUYET / THANH TOAN BANG LUONG
