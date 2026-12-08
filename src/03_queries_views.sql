@@ -1,10 +1,6 @@
--- ============================================================================
--- DE TAI DT09: QUAN LY TINH LUONG NHAN VIEN
--- NHOM: 5
+-- TÁC GIẢ: ĐÀO THỊ QUỲNH - TV3
 -- FILE: 03_queries_views.sql
--- TAC GIA: DAO QUYNH - TV3
--- HE QTCSDL: POSTGRESQL 18
--- DATABASE: nhom5_dt09
+
 --
 -- MUC DICH:
 --   - Xay dung 6 cau truy van khai thac, tong hop va phan tich du lieu luong

@@ -1,9 +1,6 @@
--- =====================================================================
--- DE TAI DT09: QUAN LY TINH LUONG NHAN VIEN - NHOM 5
+-- TÁC GIẢ: TÔ VĂN SƠN - TV7
 -- FILE: src/tv7-tests/07_tests.sql
--- TAC GIA: To Van Son (TV7 - Kiem thu, Tich hop & Backup/Restore)
--- HE QTCSDL: POSTGRESQL 18 | DATABASE: nhom5_dt09
---
+
 -- MUC DICH:
 --   1. Kiem tra cau truc 8 bang va du lieu mau tu 01_schema.sql, 02_data.sql.
 --   2. Kiem thu cac rang buoc toan ven (PK, FK, UNIQUE, CHECK, NOT NULL)

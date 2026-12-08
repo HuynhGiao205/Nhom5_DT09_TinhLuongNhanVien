@@ -1,11 +1,6 @@
--- ============================================================
--- DE TAI DT09: QUAN LY TINH LUONG NHAN VIEN
--- FILE: src/tv6-triggers/06_triggers.sql
--- TAC GIA: HUNG - TV6 (TRIGGERS)
--- HE QTCSDL: POSTGRESQL 18
--- DATABASE: nhom5_dt09
--- ============================================================
---
+-- TÁC GIẢ: NGUYỄN KHÁNH HƯNG - TV6
+-- FILE: 06_triggers.sql
+
 -- 1. MUC DICH
 -- Xay dung cac TRIGGER kiem soat tinh hop le cua du lieu va
 -- bao ve cac quy tac nghiep vu cua he thong tinh luong, bao gom

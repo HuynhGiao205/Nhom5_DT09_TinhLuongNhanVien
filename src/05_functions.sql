@@ -1,9 +1,6 @@
--- ============================================================
--- DE TAI DT09: QUAN LY TINH LUONG NHAN VIEN
+-- TÁC GIẢ: PHẠM THỊ THÚY QUỲNH - TV5
 -- FILE: src/tv5-functions/05_functions.sql
--- TAC GIA: PHAM THI THUY QUYNH (TV5 - FUNCTIONS)
--- HE QTCSDL: POSTGRESQL 18
--- ============================================================
+
 -- Chay tren database nhom5_dt09, SAU KHI da chay 01_schema.sql
 -- va 02_data.sql (du lieu mau cua TV2).
 --

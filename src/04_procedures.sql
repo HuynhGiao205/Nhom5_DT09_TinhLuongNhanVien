@@ -1,9 +1,5 @@
--- ============================================================
--- DE TAI DT09: QUAN LY TINH LUONG NHAN VIEN
--- FILE: src/tv4-procedures/04_procedures.sql
--- TAC GIA: Hoang Nguyen Quynh Nhu (TV4 - STORED PROCEDURES)
--- HE QTCSDL: POSTGRESQL 18
--- ============================================================
+-- TÁC GIẢ: HOÀNG NGUYỄN QUỲNH NHƯ - TV4
+-- FILE: 04_procedures.sql
 
 -- Luu y:
 -- Chay file 01_schema.sql truoc khi chay file nay tren database nhom5_dt09.

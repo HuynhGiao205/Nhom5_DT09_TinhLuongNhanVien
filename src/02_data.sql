@@ -1,9 +1,6 @@
--- ============================================================
--- DE TAI DT09: QUAN LY TINH LUONG NHAN VIEN
--- FILE: src/tv2-data/02_data.sql
--- TAC GIA: HONG - TV2
--- HE QTCSDL: POSTGRESQL 18
---
+-- TÁC GIẢ: NGUYỄN NHẬT ÁNH HỒNG - TV2
+-- FILE: 02_data.sql
+
 -- 1. MUC DICH
 -- Tao du lieu mau phuc vu kiem thu he thong quan ly tinh luong.
 -- Du lieu duoc tao dua tren cau truc bang trong 01_schema.sql
