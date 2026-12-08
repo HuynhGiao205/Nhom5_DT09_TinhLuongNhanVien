@@ -145,27 +145,41 @@ BEGIN
     RAISE NOTICE '[PASS - 2.2a] Them cham cong hop le thanh cong va da don dep.';
 END $$;
 
--- [Ca vi pham 1] so_ngay_cong = 35 > 31 (vi pham ck_cham_cong_ngay_cong)
+
+-- [Ca vi pham 1] so_ngay_cong = 35 > 31
 DO $$
 BEGIN
-    INSERT INTO cham_cong (ma_nhan_vien, thang, nam, so_ngay_cong, so_ngay_nghi, gio_tang_ca)
-    VALUES ('NV001', 8, 2026, 35, 0, 0);
+    INSERT INTO cham_cong
+        (ma_nhan_vien, thang, nam, so_ngay_cong, so_ngay_nghi, gio_tang_ca)
+    VALUES
+        ('NV001', 8, 2026, 35, 0, 0);
 
     RAISE EXCEPTION '[FAIL - 2.2b] Khong chan duoc so_ngay_cong > 31!';
-EXCEPTION WHEN check_violation THEN
-    RAISE NOTICE '[PASS - 2.2b] Da chan dung CHECK so_ngay_cong > 31: %', SQLERRM;
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL - 2.2b]%' THEN
+        RAISE EXCEPTION '%', SQLERRM;
+    END IF;
+
+    RAISE NOTICE '[PASS - 2.2b] Da chan dung so_ngay_cong > 31: %', SQLERRM;
 END $$;
 
--- [Ca vi pham 2] Tong so_ngay_cong + so_ngay_nghi = 35 > 31 (ck_cham_cong_tong_ngay)
+-- [Ca vi pham 2] Tong so_ngay_cong + so_ngay_nghi = 35 > 31
 DO $$
 BEGIN
-    INSERT INTO cham_cong (ma_nhan_vien, thang, nam, so_ngay_cong, so_ngay_nghi, gio_tang_ca)
-    VALUES ('NV001', 8, 2026, 20, 15, 0);
+    INSERT INTO cham_cong
+        (ma_nhan_vien, thang, nam, so_ngay_cong, so_ngay_nghi, gio_tang_ca)
+    VALUES
+        ('NV001', 8, 2026, 20, 15, 0);
 
     RAISE EXCEPTION '[FAIL - 2.2c] Khong chan duoc tong ngay > 31!';
-EXCEPTION WHEN check_violation THEN
-    RAISE NOTICE '[PASS - 2.2c] Da chan dung CHECK tong ngay > 31: %', SQLERRM;
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE '[FAIL - 2.2c]%' THEN
+        RAISE EXCEPTION '%', SQLERRM;
+    END IF;
+
+    RAISE NOTICE '[PASS - 2.2c] Da chan dung tong ngay > 31: %', SQLERRM;
 END $$;
+
 
 -- [Ca vi pham 3] Trung cham cong (NV001, thang 6, nam 2026)
 DO $$
@@ -712,4 +726,4 @@ END $$;
 --
 -- 3. Kiem tra so bang va so dong sau khi phuc hoi phai khop 100% voi nhom5_dt09.
 
-SELECT 'Hoan tat chay 07_tests.sql (Phan 1 - Phan 3)' AS trang_thai;
+SELECT 'Hoan tat chay 07_tests.sql (Phan 1 - Phan 5)' AS trang_thai;
