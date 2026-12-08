@@ -16,34 +16,36 @@
 --   6. fn_tinh_luong           STABLE     tra ve BANG (chi tiet 1 phieu luong)
 --   7. fn_luong_thuc_linh      STABLE     tra ve luong thuc linh
 --   8. fn_chot_bang_luong      VOLATILE   ghi ket qua vao bang_luong
+--      (tham so tuy chon: ma nhan vien, khau tru khac, so nguoi phu thuoc)
 --
 -- Ma tham so dong bo voi bang tham_so_luong cua TV2 (02_data.sql):
 --   LUONG_CO_SO, HE_SO_TANG_CA, SO_GIO_CHUAN,
 --   TY_LE_BH_NV (don vi %, vi du 10.5 = 10.5%),
 --   GIAM_TRU_BAN_THAN, GIAM_TRU_NGUOI_PHU_THUOC (VND/thang).
---   (Rieng NGAY_CONG_CHUAN tu dong mac dinh 26 neu chua khai bao trong DB).
+--   NGAY_CONG_CHUAN nen duoc khai bao trong tham_so_luong (gia tri 26);
+--   neu chua khai bao, ham tu dong mac dinh 26.
 --
 -- Gia dinh nghiep vu (bao cao can ghi ro):
---   - Luong theo ngach = he_so_luong * LUONG_CO_SO.
---   - Luong co ban thang = luong theo ngach * so_ngay_cong / NGAY_CONG_CHUAN.
---   - Tien tang ca = luong 1 gio * gio_tang_ca * HE_SO_TANG_CA,
---     luong 1 gio = luong theo ngach / (NGAY_CONG_CHUAN * SO_GIO_CHUAN).
---   - Bao hiem tinh tren luong theo ngach (TY_LE_BH_NV%).
+--   - Luong co ban = he_so_luong * LUONG_CO_SO (khong quy theo ngay cong,
+--     giong TV2).
+--   - Tien tang ca = luong co ban / (NGAY_CONG_CHUAN * SO_GIO_CHUAN)
+--     * gio_tang_ca * HE_SO_TANG_CA (26 * 8 = 208 gio).
+--   - Bao hiem = luong co ban * TY_LE_BH_NV / 100.
 --   - Thu nhap tinh thue = tong thu nhap - bao hiem - giam tru ban than
 --     - giam tru nguoi phu thuoc * so nguoi phu thuoc.
 --   - Schema chua co bang nguoi phu thuoc nen so nguoi phu thuoc la
 --     tham so cua ham (mac dinh 0).
---   - Tien lam tron den 1 dong (ROUND(..., 0)).
+--   - Tien lam tron 2 so le, dung kieu NUMERIC(18,2) cua bang_luong.
 -- ============================================================
 
 BEGIN;
 
+-- Xoa ham chot luong ban cu (2 tham so) de tranh bi trung ten (overload)
+DROP FUNCTION IF EXISTS fn_chot_bang_luong(INTEGER, INTEGER);
+
 -- ============================================================
 -- 1. fn_lay_tham_so (STABLE)
--- Lay gia tri tham so dang hieu luc tai mot ngay.
--- STABLE: doc bang nhung khong ghi, ket qua on dinh trong 1 cau lenh.
 -- ============================================================
-
 CREATE OR REPLACE FUNCTION fn_lay_tham_so(
     p_ma_tham_so VARCHAR,
     p_ngay DATE DEFAULT CURRENT_DATE
@@ -76,9 +78,7 @@ $$;
 
 -- ============================================================
 -- 2. fn_luong_theo_ngach (STABLE)
--- Luong theo ngach/bac cua nhan vien = he_so_luong * LUONG_CO_SO.
 -- ============================================================
-
 CREATE OR REPLACE FUNCTION fn_luong_theo_ngach(
     p_ma_nhan_vien VARCHAR,
     p_ngay DATE DEFAULT CURRENT_DATE
@@ -95,10 +95,7 @@ $$;
 
 -- ============================================================
 -- 3. fn_thu_nhap_tinh_thue (IMMUTABLE)
--- Ham thuan tuy: cung dau vao luon cho cung ket qua, khong doc bang,
--- nen duoc khai bao IMMUTABLE.
 -- ============================================================
-
 CREATE OR REPLACE FUNCTION fn_thu_nhap_tinh_thue(
     p_tong_thu_nhap NUMERIC,
     p_bao_hiem NUMERIC,
@@ -121,11 +118,7 @@ $$;
 
 -- ============================================================
 -- 4. fn_tinh_thue_tncn (STABLE)
--- Thue thu nhap ca nhan theo bieu thue luy tien trong bang bieu_thue.
--- Moi bac: phan thu nhap nam trong [nguong_duoi, nguong_tren] nhan
--- thue_suat%. nguong_tren NULL = khong gioi han.
 -- ============================================================
-
 CREATE OR REPLACE FUNCTION fn_tinh_thue_tncn(
     p_thu_nhap_tinh_thue NUMERIC,
     p_ngay DATE DEFAULT CURRENT_DATE
@@ -169,17 +162,15 @@ BEGIN
     WHERE bt.ma_bieu_thue = v_ma_bieu_thue
       AND bt.ngay_hieu_luc = v_ngay_hieu_luc;
 
-    RETURN ROUND(v_thue, 0);
+    RETURN ROUND(v_thue, 2);
 END;
 $$;
 
 -- ============================================================
 -- 5. fn_tinh_tong_phu_cap (STABLE)
--- Tong phu cap cua nhan vien trong thang/nam.
 -- CO_DINH: so tien. PHAN_TRAM: % cua luong theo ngach.
 -- gia_tri_ap_dung (neu co) uu tien hon gia_tri mac dinh cua phu_cap.
 -- ============================================================
-
 CREATE OR REPLACE FUNCTION fn_tinh_tong_phu_cap(
     p_ma_nhan_vien VARCHAR,
     p_thang INTEGER,
@@ -192,7 +183,7 @@ AS $$
 DECLARE
     v_dau_thang DATE := make_date(p_nam, p_thang, 1);
     v_cuoi_thang DATE := (make_date(p_nam, p_thang, 1)
-                          + INTERVAL '1 month - 1 day')::DATE;
+                          + INTERVAL '1 month' - INTERVAL '1 day')::DATE;
     v_luong_ngach NUMERIC;
     v_tong NUMERIC;
 BEGIN
@@ -213,15 +204,13 @@ BEGIN
       AND nvp.ngay_bat_dau <= v_cuoi_thang
       AND (nvp.ngay_ket_thuc IS NULL OR nvp.ngay_ket_thuc >= v_dau_thang);
 
-    RETURN ROUND(v_tong, 0);
+    RETURN ROUND(v_tong, 2);
 END;
 $$;
 
 -- ============================================================
 -- 6. fn_tinh_luong (STABLE) - HAM TRA VE BANG
--- Tinh chi tiet phieu luong 1 nhan vien, cac cot khop bang_luong.
 -- ============================================================
-
 CREATE OR REPLACE FUNCTION fn_tinh_luong(
     p_ma_nhan_vien VARCHAR,
     p_thang INTEGER,
@@ -246,11 +235,10 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 STABLE
 AS $$
+#variable_conflict use_column
 DECLARE
-    v_cuoi_thang DATE := (make_date(p_nam, p_thang, 1)
-                          + INTERVAL '1 month - 1 day')::DATE;
+    v_cuoi_thang DATE;
     v_luong_ngach NUMERIC;
-    v_ngay_cong NUMERIC;
     v_gio_tang_ca NUMERIC;
     v_ngay_cong_chuan NUMERIC;
     v_so_gio_chuan NUMERIC;
@@ -265,6 +253,22 @@ DECLARE
     v_thue NUMERIC;
     v_khau_tru_khac NUMERIC := COALESCE(p_khau_tru_khac, 0);
 BEGIN
+    IF p_thang IS NULL OR p_thang NOT BETWEEN 1 AND 12 THEN
+        RAISE EXCEPTION 'Thang tinh luong (%) phai nam trong khoang 1 den 12', p_thang;
+    END IF;
+    IF p_nam IS NULL OR p_nam NOT BETWEEN 2000 AND 2100 THEN
+        RAISE EXCEPTION 'Nam tinh luong (%) khong hop le', p_nam;
+    END IF;
+    IF v_khau_tru_khac < 0 THEN
+        RAISE EXCEPTION 'Khau tru khac (%) khong duoc am', v_khau_tru_khac;
+    END IF;
+    IF COALESCE(p_so_nguoi_phu_thuoc, 0) < 0 THEN
+        RAISE EXCEPTION 'So nguoi phu thuoc (%) khong duoc am', p_so_nguoi_phu_thuoc;
+    END IF;
+
+    v_cuoi_thang := (make_date(p_nam, p_thang, 1)
+                     + INTERVAL '1 month' - INTERVAL '1 day')::DATE;
+
     IF NOT EXISTS (
         SELECT 1 FROM nhan_vien nv WHERE nv.ma_nhan_vien = p_ma_nhan_vien
     ) THEN
@@ -274,26 +278,26 @@ BEGIN
 
     v_luong_ngach := fn_luong_theo_ngach(p_ma_nhan_vien, v_cuoi_thang);
 
-    SELECT COALESCE(cc.so_ngay_cong, 0), COALESCE(cc.gio_tang_ca, 0)
-    INTO v_ngay_cong, v_gio_tang_ca
+    -- Gio tang ca trong thang (khong co cham cong thi bang 0)
+    SELECT cc.gio_tang_ca
+    INTO v_gio_tang_ca
     FROM cham_cong cc
     WHERE cc.ma_nhan_vien = p_ma_nhan_vien
       AND cc.thang = p_thang
       AND cc.nam = p_nam;
 
     IF NOT FOUND THEN
-        v_ngay_cong := 0;
         v_gio_tang_ca := 0;
     END IF;
 
-    -- Lay NGAY_CONG_CHUAN (mac dinh 26 neu TV2 chua khai bao trong tham_so_luong)
+    -- NGAY_CONG_CHUAN: mac dinh 26 neu chua khai bao (26 x 8 = 208 gio, giong TV2)
     BEGIN
         v_ngay_cong_chuan := fn_lay_tham_so('NGAY_CONG_CHUAN', v_cuoi_thang);
     EXCEPTION WHEN no_data_found THEN
         v_ngay_cong_chuan := 26;
     END;
 
-    -- Lay SO_GIO_CHUAN tu TV2 (mac dinh 8 gio/ngay)
+    -- SO_GIO_CHUAN: mac dinh 8 gio/ngay
     BEGIN
         v_so_gio_chuan := fn_lay_tham_so('SO_GIO_CHUAN', v_cuoi_thang);
     EXCEPTION WHEN no_data_found THEN
@@ -302,24 +306,25 @@ BEGIN
 
     v_he_so_tang_ca := fn_lay_tham_so('HE_SO_TANG_CA', v_cuoi_thang);
 
-    v_luong_co_ban := ROUND(v_luong_ngach * v_ngay_cong / v_ngay_cong_chuan, 0);
+    -- Giong TV2: luong co ban = LUONG_CO_SO x he_so_luong
+    v_luong_co_ban := ROUND(v_luong_ngach, 2);
     v_tien_tang_ca := ROUND(
-        v_luong_ngach / (v_ngay_cong_chuan * v_so_gio_chuan) * v_gio_tang_ca * v_he_so_tang_ca, 0);
+        v_luong_co_ban / (v_ngay_cong_chuan * v_so_gio_chuan)
+        * v_gio_tang_ca * v_he_so_tang_ca, 2);
     v_tong_phu_cap := fn_tinh_tong_phu_cap(p_ma_nhan_vien, p_thang, p_nam);
-    v_tong_thu_nhap := v_luong_co_ban + v_tien_tang_ca + v_tong_phu_cap;
+    v_tong_thu_nhap := ROUND(v_luong_co_ban + v_tien_tang_ca + v_tong_phu_cap, 2);
 
-    -- Dong bo ma TY_LE_BH_NV voi TV2 (gia tri 10.5 = 10.5%)
+    -- TY_LE_BH_NV luu theo % (10.5 = 10.5%), tinh tren luong co ban
     v_ty_le_bh := fn_lay_tham_so('TY_LE_BH_NV', v_cuoi_thang);
-    v_bao_hiem := ROUND(v_luong_ngach * v_ty_le_bh / 100, 0);
+    v_bao_hiem := ROUND(v_luong_co_ban * v_ty_le_bh / 100, 2);
 
-    -- Dong bo ma GIAM_TRU_NGUOI_PHU_THUOC voi TV2
-    v_tn_tinh_thue := fn_thu_nhap_tinh_thue(
+    v_tn_tinh_thue := ROUND(fn_thu_nhap_tinh_thue(
         v_tong_thu_nhap,
         v_bao_hiem,
         fn_lay_tham_so('GIAM_TRU_BAN_THAN', v_cuoi_thang),
         fn_lay_tham_so('GIAM_TRU_NGUOI_PHU_THUOC', v_cuoi_thang),
-        p_so_nguoi_phu_thuoc
-    );
+        COALESCE(p_so_nguoi_phu_thuoc, 0)
+    ), 2);
     v_thue := fn_tinh_thue_tncn(v_tn_tinh_thue, v_cuoi_thang);
 
     RETURN QUERY
@@ -334,16 +339,13 @@ BEGIN
            v_tn_tinh_thue,
            v_thue,
            v_khau_tru_khac,
-           GREATEST(0, v_tong_thu_nhap - v_bao_hiem - v_thue - v_khau_tru_khac);
+           GREATEST(0, ROUND(v_tong_thu_nhap - v_bao_hiem - v_thue - v_khau_tru_khac, 2));
 END;
 $$;
 
 -- ============================================================
 -- 7. fn_luong_thuc_linh (STABLE)
--- Ham tra ve 1 gia tri: luong thuc linh = tong thu nhap - bao hiem
--- - thue TNCN - khau tru khac.
 -- ============================================================
-
 CREATE OR REPLACE FUNCTION fn_luong_thuc_linh(
     p_ma_nhan_vien VARCHAR,
     p_thang INTEGER,
@@ -362,15 +364,16 @@ $$;
 
 -- ============================================================
 -- 8. fn_chot_bang_luong (VOLATILE)
--- Tinh luong cho moi nhan vien DANG_LAM co cham cong trong thang va
+-- Tinh luong cho nhan vien DANG_LAM co cham cong trong thang va
 -- ghi vao bang_luong (them moi hoac cap nhat dong dang o trang thai
--- NHAP). Tra ve so dong da ghi.
--- VOLATILE: ham co ghi du lieu (INSERT/UPDATE).
+-- NHAP). p_ma_nhan_vien = NULL: tinh cho tat ca. Tra ve so dong da ghi.
 -- ============================================================
-
 CREATE OR REPLACE FUNCTION fn_chot_bang_luong(
     p_thang INTEGER,
-    p_nam INTEGER
+    p_nam INTEGER,
+    p_ma_nhan_vien VARCHAR DEFAULT NULL,
+    p_khau_tru_khac NUMERIC DEFAULT 0,
+    p_so_nguoi_phu_thuoc INTEGER DEFAULT 0
 )
 RETURNS INTEGER
 LANGUAGE plpgsql
@@ -379,19 +382,31 @@ AS $$
 DECLARE
     v_so_dong INTEGER;
 BEGIN
+    IF p_thang IS NULL OR p_thang NOT BETWEEN 1 AND 12 THEN
+        RAISE EXCEPTION 'Thang (%) phai nam trong khoang 1 den 12', p_thang;
+    END IF;
+    IF p_nam IS NULL OR p_nam NOT BETWEEN 2000 AND 2100 THEN
+        RAISE EXCEPTION 'Nam (%) khong hop le', p_nam;
+    END IF;
+
     INSERT INTO bang_luong (
         ma_nhan_vien, thang, nam, luong_co_ban, tien_tang_ca,
         tong_phu_cap, tong_thu_nhap, bao_hiem, thu_nhap_tinh_thue,
         thue_tncn, khau_tru_khac, luong_thuc_linh, trang_thai,
-        ngay_tinh_luong
+        ngay_tinh_luong, ghi_chu
     )
     SELECT f.ma_nhan_vien, f.thang, f.nam, f.luong_co_ban, f.tien_tang_ca,
            f.tong_phu_cap, f.tong_thu_nhap, f.bao_hiem, f.thu_nhap_tinh_thue,
            f.thue_tncn, f.khau_tru_khac, f.luong_thuc_linh, 'NHAP',
-           CURRENT_TIMESTAMP
+           CURRENT_TIMESTAMP,
+           FORMAT('Tinh tu fn_chot_bang_luong thang %s/%s', p_thang, p_nam)
     FROM nhan_vien nv
-    CROSS JOIN LATERAL fn_tinh_luong(nv.ma_nhan_vien, p_thang, p_nam) AS f
+    CROSS JOIN LATERAL fn_tinh_luong(
+        nv.ma_nhan_vien, p_thang, p_nam,
+        p_so_nguoi_phu_thuoc, p_khau_tru_khac
+    ) AS f
     WHERE nv.trang_thai = 'DANG_LAM'
+      AND (p_ma_nhan_vien IS NULL OR nv.ma_nhan_vien = BTRIM(p_ma_nhan_vien))
       AND EXISTS (
           SELECT 1
           FROM cham_cong cc
@@ -409,10 +424,17 @@ BEGIN
         thue_tncn = EXCLUDED.thue_tncn,
         khau_tru_khac = EXCLUDED.khau_tru_khac,
         luong_thuc_linh = EXCLUDED.luong_thuc_linh,
-        ngay_tinh_luong = CURRENT_TIMESTAMP
+        ngay_tinh_luong = CURRENT_TIMESTAMP,
+        ghi_chu = EXCLUDED.ghi_chu
     WHERE bang_luong.trang_thai = 'NHAP';
 
     GET DIAGNOSTICS v_so_dong = ROW_COUNT;
+
+    IF v_so_dong = 0 THEN
+        RAISE NOTICE 'Khong co bang luong nao duoc ghi cho thang %/% (kiem tra cham cong, trang thai DANG_LAM hoac bang luong da duyet)',
+            p_thang, p_nam;
+    END IF;
+
     RETURN v_so_dong;
 END;
 $$;
@@ -420,41 +442,43 @@ $$;
 COMMIT;
 
 -- ============================================================
--- KIEM THU VA DOI CHIEU KET QUA
--- Chay tung khoi lenh duoi day (boi den roi bam mui ten xanh).
+-- KIEM THU (boi den tung khoi, bam F5 trong pgAdmin)
 -- ============================================================
+-- A. Danh sach ham (i = IMMUTABLE, s = STABLE, v = VOLATILE)
+-- SELECT proname, provolatile FROM pg_proc
+-- WHERE proname LIKE 'fn\_%' ORDER BY proname;
 
--- A. Kiem tra danh sach ham da tao va kieu VOLATILE/STABLE/IMMUTABLE
---    (provolatile: i = IMMUTABLE, s = STABLE, v = VOLATILE)
--- SELECT proname, provolatile
--- FROM pg_proc
--- WHERE proname LIKE 'fn\_%'
--- ORDER BY proname;
-
--- B. Kiem tra ma tham so co trong du lieu cua TV2
+-- B. Ma tham so co trong DB
 -- SELECT DISTINCT ma_tham_so FROM tham_so_luong ORDER BY 1;
 
--- C. Doi chieu thue luy tien voi tinh tay (bieu thue TNCN_MAU_2026 cua TV2:
---    5%, 10%, 15%, 20%, 25% voi cac moc 5tr, 10tr, 18tr, 32tr).
---    Thu nhap tinh thue 30.000.000:
---      5.000.000*5% + 5.000.000*10% + 8.000.000*15% + 12.000.000*20%
---      = 250.000 + 500.000 + 1.200.000 + 2.400.000 = 4.350.000
+-- C. Thue luy tien: thu nhap tinh thue 30.000.000 -> 4.350.000
 -- SELECT fn_tinh_thue_tncn(30000000, DATE '2026-06-30') AS thue_ham,
 --        4350000 AS thue_tinh_tay;
 
--- D. Xem phieu luong 1 nhan vien (du lieu mau TV2 co cham cong thang 1..6/2026)
--- SELECT * FROM fn_tinh_luong('NV001', 1, 2026);
--- SELECT fn_luong_thuc_linh('NV001', 1, 2026, 1) AS luong_thuc_linh;
+-- D. Phieu luong NV001 (ky vong: luong co ban 4.212.000, tang ca 151.875,
+--    phu cap 730.000, bao hiem 442.260, thuc linh 4.651.615)
+-- SELECT * FROM fn_tinh_luong('NV001', 6, 2026);
+-- SELECT fn_luong_thuc_linh('NV001', 6, 2026, 1) AS luong_thuc_linh;
 
--- E. Chot luong thu (dung BEGIN ... ROLLBACK de khong luu that)
+-- E. Doi chieu voi bang_luong cua TV2 (ky vong: 0 dong)
+-- SELECT bl.ma_nhan_vien
+-- FROM bang_luong bl
+-- CROSS JOIN LATERAL fn_tinh_luong(bl.ma_nhan_vien, bl.thang, bl.nam) f
+-- WHERE bl.thang = 6 AND bl.nam = 2026
+--   AND (bl.luong_co_ban <> f.luong_co_ban
+--     OR bl.tien_tang_ca <> f.tien_tang_ca
+--     OR bl.tong_phu_cap <> f.tong_phu_cap
+--     OR bl.luong_thuc_linh <> f.luong_thuc_linh);
+
+-- F. Chot luong thu (khong luu that)
 -- BEGIN;
--- SELECT fn_chot_bang_luong(1, 2026) AS so_dong_da_ghi;
--- SELECT * FROM bang_luong WHERE thang = 1 AND nam = 2026;
+-- SELECT fn_chot_bang_luong(6, 2026) AS so_dong_da_ghi;
 -- ROLLBACK;
 
--- F. Doi chieu: so dong sai lech trong bang_luong (ky vong = 0)
--- SELECT COUNT(*) AS so_dong_sai_lech
--- FROM bang_luong
--- WHERE luong_thuc_linh <>
---       GREATEST(0, tong_thu_nhap - bao_hiem - thue_tncn - khau_tru_khac)
---    OR tong_thu_nhap <> luong_co_ban + tien_tang_ca + tong_phu_cap;
+-- G. Chot rieng 1 nhan vien co khau tru khac
+-- SELECT fn_chot_bang_luong(6, 2026, 'NV001', 100000);
+
+-- H. Thue voi thu nhap vuot nguong giam tru -> ky vong 1.650.000
+-- SELECT fn_tinh_thue_tncn(
+--          fn_thu_nhap_tinh_thue(30000000, 3000000, 11000000),
+--          DATE '2026-06-30') AS thue;

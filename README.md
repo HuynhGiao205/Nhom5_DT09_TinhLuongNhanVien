@@ -31,8 +31,11 @@ Nhom5_DT09_TinhLuongNhanVien/
 │   ├── 06_triggers.sql
 │   └── 07_tests.sql
 │
+├── ERD.md
 └── README.md
 ```
+
+Sơ đồ ERD đầy đủ của cơ sở dữ liệu được lưu tại [ERD.md](ERD.md).
 
 ## 4. Cấu trúc cơ sở dữ liệu
 
