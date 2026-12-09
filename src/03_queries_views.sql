@@ -1,4 +1,4 @@
--- TÁC GIẢ: ĐÀO THỊ QUỲNH - TV3
+-- TÁC GIẢ: ĐÀO THỊ YÊN QUỲNH - TV3
 -- FILE: 03_queries_views.sql
 
 --
