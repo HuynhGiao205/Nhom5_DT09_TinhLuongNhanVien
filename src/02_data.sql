@@ -396,8 +396,19 @@ SELECT
 
 FROM tinh_luong
 
-ON CONFLICT (ma_nhan_vien, thang, nam) DO NOTHING;
-
+ON CONFLICT (ma_nhan_vien, thang, nam)
+DO UPDATE SET
+    luong_co_ban = EXCLUDED.luong_co_ban,
+    tien_tang_ca = EXCLUDED.tien_tang_ca,
+    tong_phu_cap = EXCLUDED.tong_phu_cap,
+    tong_thu_nhap = EXCLUDED.tong_thu_nhap,
+    bao_hiem = EXCLUDED.bao_hiem,
+    thu_nhap_tinh_thue = EXCLUDED.thu_nhap_tinh_thue,
+    thue_tncn = EXCLUDED.thue_tncn,
+    khau_tru_khac = EXCLUDED.khau_tru_khac,
+    luong_thuc_linh = EXCLUDED.luong_thuc_linh,
+    trang_thai = EXCLUDED.trang_thai,
+    ghi_chu = EXCLUDED.ghi_chu;
 
 COMMIT;
 
@@ -684,6 +695,40 @@ ORDER BY bl.ma_nhan_vien;
 -- Kiem tra cac khoan luong, phu cap, bao hiem,
 -- thu nhap tinh thue va luong thuc linh.
 
+-- D9. TONG HOP KET QUA BANG LUONG THANG 06/2026
+-- Muc dich:
+-- Tong hop cac chi tieu luong cua 30 nhan vien.
+-- Dung de doi chieu va trinh bay trong bao cao.
+
+SELECT
+    COUNT(*) AS so_nhan_vien,
+
+    SUM(luong_co_ban) AS tong_luong_co_ban,
+
+    SUM(tien_tang_ca) AS tong_tien_tang_ca,
+
+    SUM(tong_phu_cap) AS tong_phu_cap,
+
+    SUM(tong_thu_nhap) AS tong_thu_nhap,
+
+    SUM(bao_hiem) AS tong_bao_hiem,
+
+    SUM(thue_tncn) AS tong_thue_tncn,
+
+    SUM(luong_thuc_linh) AS tong_thu_nhap_thuc_nhan,
+
+    MIN(luong_thuc_linh) AS thuc_nhan_thap_nhat,
+
+    MAX(luong_thuc_linh) AS thuc_nhan_cao_nhat,
+
+    ROUND(AVG(luong_thuc_linh), 2) AS thuc_nhan_trung_binh
+
+FROM bang_luong
+
+WHERE thang = 6
+  AND nam = 2026
+  AND ma_nhan_vien BETWEEN 'NV001' AND 'NV030';
+
 
 -- ============================================================
 -- E. HUONG DAN DOI CHIEU KET QUA
@@ -692,7 +737,7 @@ ORDER BY bl.ma_nhan_vien;
 --    Chay truy van C1.
 --
 -- 2. Muon xem thong tin chi tiet tung bang:
---    Chay D1 den D8.
+--    Chay D1 den D9.
 --
 -- 3. Muon kiem tra nhan vien thieu cham cong:
 --    Chay C2. Ket qua mong doi: 0 dong.
@@ -705,7 +750,7 @@ ORDER BY bl.ma_nhan_vien;
 --
 -- KET LUAN:
 -- C1-C4 dung de kiem tra dieu kien du lieu.
--- D1-D8 dung de xem va doi chieu du lieu chi tiet.
+-- D1-D9 dung de xem va doi chieu du lieu chi tiet.
 -- ============================================================
 
 
