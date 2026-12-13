@@ -1,9 +1,6 @@
--- =====================================================================
--- DE TAI DT09: QUAN LY TINH LUONG NHAN VIEN - NHOM 5
+-- TÁC GIẢ: TÔ VĂN SƠN - TV7
 -- FILE: src/tv7-tests/07_tests.sql
--- TAC GIA: To Van Son (TV7 - Kiem thu, Tich hop & Backup/Restore)
--- HE QTCSDL: POSTGRESQL 18 | DATABASE: nhom5_dt09
---
+
 -- MUC DICH:
 --   1. Kiem tra cau truc 8 bang va du lieu mau tu 01_schema.sql, 02_data.sql.
 --   2. Kiem thu cac rang buoc toan ven (PK, FK, UNIQUE, CHECK, NOT NULL)
@@ -148,8 +145,10 @@ END $$;
 -- [Ca vi pham 1] so_ngay_cong = 35 > 31 (chan boi CHECK hoac trigger cham_cong)
 DO $$
 BEGIN
-    INSERT INTO cham_cong (ma_nhan_vien, thang, nam, so_ngay_cong, so_ngay_nghi, gio_tang_ca)
-    VALUES ('NV001', 8, 2026, 35, 0, 0);
+    INSERT INTO cham_cong
+        (ma_nhan_vien, thang, nam, so_ngay_cong, so_ngay_nghi, gio_tang_ca)
+    VALUES
+        ('NV001', 8, 2026, 35, 0, 0);
 
     RAISE EXCEPTION '[FAIL - 2.2b] Khong chan duoc so_ngay_cong > 31!';
 EXCEPTION WHEN check_violation OR raise_exception THEN
@@ -160,14 +159,17 @@ END $$;
 -- [Ca vi pham 2] Tong so_ngay_cong + so_ngay_nghi = 35 > 31 (chan boi CHECK hoac trigger cham_cong)
 DO $$
 BEGIN
-    INSERT INTO cham_cong (ma_nhan_vien, thang, nam, so_ngay_cong, so_ngay_nghi, gio_tang_ca)
-    VALUES ('NV001', 8, 2026, 20, 15, 0);
+    INSERT INTO cham_cong
+        (ma_nhan_vien, thang, nam, so_ngay_cong, so_ngay_nghi, gio_tang_ca)
+    VALUES
+        ('NV001', 8, 2026, 20, 15, 0);
 
     RAISE EXCEPTION '[FAIL - 2.2c] Khong chan duoc tong ngay > 31!';
 EXCEPTION WHEN check_violation OR raise_exception THEN
     IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
     RAISE NOTICE '[PASS - 2.2c] Da chan dung tong ngay > 31: %', SQLERRM;
 END $$;
+
 
 -- [Ca vi pham 3] Trung cham cong (NV001, thang 6, nam 2026)
 DO $$
@@ -714,4 +716,4 @@ END $$;
 --
 -- 3. Kiem tra so bang va so dong sau khi phuc hoi phai khop 100% voi nhom5_dt09.
 
-SELECT 'Hoan tat chay 07_tests.sql (Phan 1 - Phan 3)' AS trang_thai;
+SELECT 'Hoan tat chay 07_tests.sql (Phan 1 - Phan 5)' AS trang_thai;
