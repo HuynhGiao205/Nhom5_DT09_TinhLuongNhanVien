@@ -49,3 +49,7 @@ CROSS JOIN LATERAL fn_tinh_luong(
 ) AS kq
 
 ORDER BY d.ma_nhan_vien;
+
+ROLLBACK;
+DROP SCHEMA public CASCADE;
+CREATE SCHEMA public;
