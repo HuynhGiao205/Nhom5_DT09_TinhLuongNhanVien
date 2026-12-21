@@ -142,8 +142,7 @@ BEGIN
     RAISE NOTICE '[PASS - 2.2a] Them cham cong hop le thanh cong va da don dep.';
 END $$;
 
-
--- [Ca vi pham 1] so_ngay_cong = 35 > 31
+-- [Ca vi pham 1] so_ngay_cong = 35 > 31 (chan boi CHECK hoac trigger cham_cong)
 DO $$
 BEGIN
     INSERT INTO cham_cong
@@ -152,15 +151,12 @@ BEGIN
         ('NV001', 8, 2026, 35, 0, 0);
 
     RAISE EXCEPTION '[FAIL - 2.2b] Khong chan duoc so_ngay_cong > 31!';
-EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM LIKE '[FAIL - 2.2b]%' THEN
-        RAISE EXCEPTION '%', SQLERRM;
-    END IF;
-
+EXCEPTION WHEN check_violation OR raise_exception THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
     RAISE NOTICE '[PASS - 2.2b] Da chan dung so_ngay_cong > 31: %', SQLERRM;
 END $$;
 
--- [Ca vi pham 2] Tong so_ngay_cong + so_ngay_nghi = 35 > 31
+-- [Ca vi pham 2] Tong so_ngay_cong + so_ngay_nghi = 35 > 31 (chan boi CHECK hoac trigger cham_cong)
 DO $$
 BEGIN
     INSERT INTO cham_cong
@@ -169,11 +165,8 @@ BEGIN
         ('NV001', 8, 2026, 20, 15, 0);
 
     RAISE EXCEPTION '[FAIL - 2.2c] Khong chan duoc tong ngay > 31!';
-EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM LIKE '[FAIL - 2.2c]%' THEN
-        RAISE EXCEPTION '%', SQLERRM;
-    END IF;
-
+EXCEPTION WHEN check_violation OR raise_exception THEN
+    IF SQLERRM LIKE '[FAIL%' THEN RAISE EXCEPTION '%', SQLERRM; END IF;
     RAISE NOTICE '[PASS - 2.2c] Da chan dung tong ngay > 31: %', SQLERRM;
 END $$;
 
