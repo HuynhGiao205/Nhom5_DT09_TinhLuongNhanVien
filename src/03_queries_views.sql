@@ -41,7 +41,7 @@ SELECT
     bl.luong_co_ban,
     bl.tien_tang_ca,
     bl.tong_phu_cap,
-    bl.bao_hiem,
+
     bl.thue_tncn,
     bl.luong_thuc_linh,
     bl.trang_thai AS trang_thai_luong
@@ -325,3 +325,4 @@ REFRESH MATERIALIZED VIEW mv_bao_cao_quy_luong_thang;
 -- 3. Kiem thu truy van bao cao tu MATERIALIZED VIEW (Ket qua mong doi: 1 dong tong hop T6/2026)
 SELECT *
 FROM mv_bao_cao_quy_luong_thang;
+
